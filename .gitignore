@@ -15,6 +15,12 @@ debug.log
 stderr.txt
 stdout.txt
 
+# Video rendering intermediates (regenerable from scripts)
+promo/frames/
+promo/voice_*.mp3
+promo/voice_mixed.wav
+promo/*.ttc
+
 # OS junk
 .DS_Store
 Thumbs.db
