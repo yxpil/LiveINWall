@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>LiveINWall 控制台</title>
+<style>
+  :root {
+    --bg: #eef1f5;
+    --surface: #ffffff;
+    --surface-2: #f6f8fb;
+    --line: #d9dee7;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #e8efff;
+    --danger: #dc2626;
+    --ok: #15803d;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  button, input, select { font-family: inherit; }
+  .shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .titlebar {
+    height: 52px;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--line);
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  .mark {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    display: grid; place-items: center;
+    color: #fff;
+  }
+  .title { font-size: 14px; font-weight: 600; }
+  .subtitle { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  .winbtn {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    display: grid; place-items: center;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  .winbtn:hover { background: var(--surface-2); color: var(--text); }
+  .winbtn.close:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .winbtn svg { width: 14px; height: 14px; }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    padding: 10px 16px 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .tab {
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 14px 10px;
+    border: 0; border-bottom: 2px solid transparent;
+    background: transparent; color: var(--muted);
+    cursor: pointer;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab svg { width: 16px; height: 16px; }
+
+  .content { flex: 1; overflow: auto; padding: 16px; background: var(--bg); }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .search {
+    flex: 1; min-width: 220px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 10px;
+  }
+  .search svg { width: 15px; height: 15px; color: var(--muted); }
+  .search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); background: var(--surface);
+    color: var(--text); border-radius: 10px;
+    padding: 8px 12px; cursor: pointer;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn.small { padding: 6px 9px; border-radius: 8px; font-size: 12px; }
+  .btn svg { width: 15px; height: 15px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid.list { grid-template-columns: 1fr; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .preview {
+    height: 104px; background: var(--surface-2);
+    display: grid; place-items: center;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .preview svg { width: 34px; height: 34px; }
+  .grid.list .preview { display: none; }
+  .card-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .name { font-weight: 600; word-break: break-all; }
+  .path { color: var(--muted); font-size: 11px; word-break: break-all; }
+  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag {
+    display: inline-flex; align-items: center;
+    border-radius: 999px; padding: 3px 8px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 11px;
+  }
+  .empty {
+    grid-column: 1 / -1;
+    background: var(--surface); border: 1px dashed var(--line);
+    border-radius: var(--radius); padding: 28px;
+    text-align: center; color: var(--muted);
+  }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+  }
+  .panel h3 { margin: 0 0 4px; font-size: 14px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .setting-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  .setting-row:last-child { border-bottom: 0; }
+  .setting-row .info { flex: 1; }
+  .setting-row .info b { display: block; margin-bottom: 3px; }
+  .setting-row .info span { color: var(--muted); font-size: 12px; }
+  .switch {
+    width: 42px; height: 24px; border-radius: 999px;
+    background: #cbd5e1; border: 0; cursor: pointer;
+    position: relative; transition: background .15s;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; transition: transform .15s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(18px); }
+  .segmented { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg {
+    border: 1px solid var(--line); background: var(--surface);
+    border-radius: 999px; padding: 7px 12px; cursor: pointer;
+  }
+  .seg.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { word-break: break-all; }
+  .status-ok { color: var(--ok); font-weight: 600; }
+  .status-bad { color: var(--danger); font-weight: 600; }
+
+  .statusbar {
+    height: 36px; min-height: 36px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 16px; border-top: 1px solid var(--line);
+    background: var(--surface); color: var(--muted); font-size: 12px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .statusbar.err { color: var(--danger); }
+  .statusbar.err .dot { background: var(--danger); }
+  .preview-bar {
+    display: none; align-items: center; gap: 8px;
+    background: var(--accent-soft); border: 1px solid #c7d7ff;
+    border-radius: 10px; padding: 8px 10px; margin-bottom: 12px;
+    color: var(--accent);
+  }
+  .preview-bar.show { display: flex; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="titlebar" data-tauri-drag-region>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h3l2-6 4 12 3-8 2 4h4"/></svg>
+    </div>
+    <div>
+      <div class="title">LiveINWall 控制台</div>
+      <div class="subtitle">桌面壁纸引擎 · 本地运行</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="winbtn" id="winMin" title="最小化">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
+    </button>
+    <button class="winbtn" id="winMax" title="全屏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+    </button>
+    <button class="winbtn close" id="winClose" title="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      壁纸库
+    </button>
+    <button class="tab" data-tab="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-4v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V3h4v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1H21v4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      设置
+    </button>
+    <button class="tab" data-tab="status">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/></svg>
+      运行状态
+    </button>
+  </div>
+
+  <div class="content">
+    <div class="page active" id="page-library">
+      <div class="preview-bar" id="previewBar">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        正在预览壁纸（不会写入配置）
+        <div class="spacer"></div>
+        <button class="btn small" id="endPreview">结束预览</button>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="search" type="text" placeholder="搜索壁纸名称或路径" />
+        </div>
+        <button class="btn" id="viewToggle" title="平铺 / 列表">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          平铺
+        </button>
+        <button class="btn primary" id="addLibrary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          添加到库
+        </button>
+        <button class="btn" id="folder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v9H3z"/></svg>
+          打开目录
+        </button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="pager">
+        <button class="btn small" id="prevPage">上一页</button>
+        <span id="pageInfo">—</span>
+        <button class="btn small" id="nextPage">下一页</button>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h3>使用网址</h3>
+        <p class="hint">输入任意 http(s) 网页地址；应用后会立即显示为桌面壁纸。</p>
+        <div class="toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+            <input id="url" type="text" placeholder="https://example.com/wallpaper.html" />
+          </div>
+          <button class="btn primary" id="applyUrl">应用网址</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page-settings">
+      <div class="panel">
+        <h3>启动与加速</h3>
+        <p class="hint">加速方式在下次启动时生效；其余设置即时保存。</p>
+        <div class="setting-row">
+          <div class="info"><b>开机自启动</b><span>登录 Windows 后自动恢复壁纸与守护进程</span></div>
+          <button class="switch" id="autostartSwitch" aria-label="开机自启动"></button>
+        </div>
+        <div class="setting-row">
+          <div class="info"><b>加速方式</b><span>兼容模式禁用 GPU；省电模式进一步降低渲染开销</span></div>
+          <div class="segmented" id="accelGroup">
+            <button class="seg" data-accel="auto">自动</button>
+            <button class="seg" data-accel="gpu">GPU</button>
+            <button class="seg" data-accel="compatible">兼容</button>
+            <button class="seg" data-accel="power">省电</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>交互</h3>
+        <p class="hint">悬浮感知控制内置壁纸是否响应鼠标位置产生视差。第三方网页需自身支持该变量。</p>
+        <div class="setting-row">
+          <div class="info"><b>鼠标悬浮感知</b><span>关闭后壁纸保持静止，降低无谓渲染</span></div>
+          <button class="switch" id="hoverSwitch" aria-label="鼠标悬浮感知"></button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>守护</h3>
+        <p class="hint">守护线程每秒检查桌面图层；资源管理器重启导致 WorkerW 重建时会自动重新挂载壁纸窗口。</p>
+        <div class="kv" id="guardInfo"></div>
+      </div>
+    </div>
+
+    <div class="page" id="page-status">
+      <div class="panel">
+        <div class="toolbar">
+          <h3 style="margin:0;flex:1">实时状态</h3>
+          <button class="btn small" id="refreshStatus">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 5v6h-6"/></svg>
+            刷新
+          </button>
+        </div>
+        <div class="kv" id="statusInfo"></div>
+      </div>
+      <div class="panel">
+        <h3>路径</h3>
+        <div class="kv" id="pathInfo"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar" id="statusbar">
+    <span class="dot"></span><span id="statusText">已就绪</span>
+  </div>
+</div>
+
+<script>
+  const invoke = window.__TAURI__?.core?.invoke;
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let page = 1;
+  const pageSize = 6;
+  let gridMode = true;
+  let previewRestore = null;
+
+  const iconFile = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/></svg>';
+
+  function setStatus(text, err = false) {
+    $('statusText').textContent = text;
+    $('statusbar').classList.toggle('err', err);
+  }
+
+  async function call(name, args = {}) {
+    if (!invoke) throw new Error('Tauri IPC 未就绪');
+    return invoke(name, args);
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
+  }
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+
+  function filtered() {
+    const q = $('search').value.trim().toLowerCase();
+    const list = state?.wallpapers || [];
+    if (!q) return list;
+    return list.filter(x => x.name.toLowerCase().includes(q) || x.source.toLowerCase().includes(q));
+  }
+
+  function renderGrid() {
+    const list = filtered();
+    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+    if (page > totalPages) page = totalPages;
+    const slice = list.slice((page - 1) * pageSize, page * pageSize);
+    const grid = $('grid');
+    grid.innerHTML = '';
+    grid.classList.toggle('list', !gridMode);
+    if (!slice.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = list.length ? '没有匹配项' : '库中还没有网页。点“添加到库”放入 HTML 文件。';
+      grid.appendChild(empty);
+    }
+    slice.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const active = item.source === state.current;
+      card.innerHTML = `
+        <div class="preview">${iconFile}</div>
+        <div class="card-body">
+          <div class="name">${escapeHtml(item.name)} ${active ? '<span class="tag">使用中</span>' : ''}</div>
+          <div class="path">${escapeHtml(item.source)}</div>
+          <div class="card-actions">
+            <button class="btn small primary" data-act="apply">应用</button>
+            <button class="btn small" data-act="preview">预览</button>
+            <button class="btn small" data-act="edit">编辑</button>
+          </div>
+        </div>`;
+      card.querySelector('[data-act="apply"]').onclick = () => apply(item.source);
+      card.querySelector('[data-act="preview"]').onclick = () => preview(item.source);
+      card.querySelector('[data-act="edit"]').onclick = () => edit(item.source);
+      grid.appendChild(card);
+    });
+    $('pageInfo').textContent = `${page} / ${totalPages}  共 ${list.length} 项`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function renderSettings() {
+    $('autostartSwitch').classList.toggle('on', !!state.autostart);
+    $('hoverSwitch').classList.toggle('on', !!state.hover);
+    document.querySelectorAll('.seg').forEach(b => b.classList.toggle('active', b.dataset.accel === state.acceleration));
+    $('guardInfo').innerHTML = kv([
+      ['守护状态', state.status.alive ? '<span class="status-ok">运行中</span>' : '<span class="status-bad">壁纸窗口丢失</span>'],
+      ['图层修复次数', state.status.repairs],
+      ['暂停状态', state.status.paused ? '已暂停' : '运行中'],
+      ['窗口句柄', state.status.hwnd],
+      ['WorkerW', state.status.worker],
+    ]);
+  }
+
+  function kv(rows) {
+    return rows.map(([k, v]) => `<div class="k">${escapeHtml(k)}</div><div class="v">${v}</div>`).join('');
+  }
+
+  function renderStatus() {
+    $('statusInfo').innerHTML = kv([
+      ['壁纸进程', state.status.alive ? '<span class="status-ok">正常</span>' : '<span class="status-bad">异常</span>'],
+      ['守护线程', '<span class="status-ok">运行中</span>'],
+      ['当前壁纸', escapeHtml(state.current)],
+      ['暂停', state.status.paused ? '是' : '否'],
+      ['开机自启', state.autostart ? '开' : '关'],
+      ['加速方式', escapeHtml(state.acceleration)],
+      ['悬浮感知', state.hover ? '开' : '关'],
+      ['图层修复次数', state.status.repairs],
+    ]);
+    $('pathInfo').innerHTML = kv([
+      ['配置文件', escapeHtml(state.config_path)],
+      ['壁纸目录', escapeHtml(state.wallpapers_dir)],
+    ]);
+  }
+
+  async function refresh() {
+    try {
+      state = await call('panel_state');
+      renderGrid(); renderSettings(); renderStatus();
+    } catch (e) { setStatus('读取状态失败：' + e, true); }
+  }
+
+  async function apply(source) {
+    try {
+      await call('set_wallpaper', { source });
+      previewRestore = null;
+      $('previewBar').classList.remove('show');
+      setStatus('已应用：' + source);
+      await refresh();
+    } catch (e) { setStatus('应用失败：' + e, true); }
+  }
+
+  async function preview(source) {
+    try {
+      if (!previewRestore) previewRestore = state.current;
+      await call('preview_wallpaper', { source });
+      $('previewBar').classList.add('show');
+      setStatus('正在预览：' + source);
+    } catch (e) { setStatus('预览失败：' + e, true); }
+  }
+
+  async function endPreview() {
+    if (!previewRestore) return;
+    try {
+      await call('end_preview', { restore: previewRestore });
+      previewRestore = null;
+      $('previewBar').classList.remove('show');
+      setStatus('已结束预览');
+      await refresh();
+    } catch (e) { setStatus('结束预览失败：' + e, true); }
+  }
+
+  async function edit(source) {
+    try { await call('edit_wallpaper', { source }); setStatus('已用文本编辑器打开'); }
+    catch (e) { setStatus('打开失败：' + e, true); }
+  }
+
+  $('search').oninput = () => { page = 1; renderGrid(); };
+  $('viewToggle').onclick = () => {
+    gridMode = !gridMode;
+    $('viewToggle').lastChild.textContent = gridMode ? '平铺' : '列表';
+    renderGrid();
+  };
+  $('prevPage').onclick = () => { if (page > 1) { page--; renderGrid(); } };
+  $('nextPage').onclick = () => { page++; renderGrid(); };
+
+  $('addLibrary').onclick = async () => {
+    try {
+      const added = await call('add_to_library');
+      if (added) { setStatus('已加入库：' + added); await refresh(); }
+      else setStatus('已取消');
+    } catch (e) { setStatus('加入库失败：' + e, true); }
+  };
+  $('folder').onclick = async () => {
+    try { await call('open_wallpapers_dir'); }
+    catch (e) { setStatus('打开目录失败：' + e, true); }
+  };
+  $('applyUrl').onclick = () => {
+    const url = $('url').value.trim();
+    if (!url) { setStatus('请先输入网址', true); return; }
+    apply(url);
+  };
+  $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('applyUrl').click(); });
+  $('endPreview').onclick = endPreview;
+
+  $('autostartSwitch').onclick = async () => {
+    try { await call('toggle_autostart'); setStatus('开机自启已切换'); await refresh(); }
+    catch (e) { setStatus('切换失败：' + e, true); }
+  };
+  $('hoverSwitch').onclick = async () => {
+    const next = !$('hoverSwitch').classList.contains('on');
+    const accel = document.querySelector('.seg.active')?.dataset.accel || state.acceleration;
+    try { await call('set_settings', { acceleration: accel, hover: next }); setStatus('悬浮感知已' + (next ? '开启' : '关闭')); await refresh(); }
+    catch (e) { setStatus('保存失败：' + e, true); }
+  };
+  document.querySelectorAll('.seg').forEach(btn => btn.onclick = async () => {
+    const hover = $('hoverSwitch').classList.contains('on');
+    try { await call('set_settings', { acceleration: btn.dataset.accel, hover }); setStatus('加速方式已保存，重启后生效'); await refresh(); }
+    catch (e) { setStatus('保存失败：' + e, true); }
+  });
+  $('refreshStatus').onclick = refresh;
+
+  $('winMin').onclick = () => call('window_minimize').catch(e => setStatus(e, true));
+  $('winMax').onclick = () => call('window_maximize').catch(e => setStatus(e, true));
+  $('winClose').onclick = () => call('window_close').catch(e => setStatus(e, true));
+  document.querySelector('.titlebar').ondblclick = () => $('winMax').click();
+
+  refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the wallpaper and control panel windows.",
+  "windows": ["main", "control"],
+  "permissions": ["core:default"]
+}
