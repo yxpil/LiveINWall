@@ -625,9 +625,7 @@ fn main() {
     apply_hover(&app_handle, cfg.hover);
     wallpaper::start_mouse_pulse(app_handle.clone());
 
-    if let Err(e) = set_autostart(true) {
-        eprintln!("LiveINWall: failed to enable autostart: {e}");
-    }
+    // Autostart is opt-in: do not force-write the Run key on every launch.
     build_tray(&app).expect("failed to build tray");
     update_tray_status(&app_handle);
 

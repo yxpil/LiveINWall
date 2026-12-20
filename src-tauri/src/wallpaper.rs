@@ -11,8 +11,9 @@ use windows::core::{w, BOOL};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetClientRect, GetCursorPos,
-    GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IsWindow,
+    EnumWindows, FindWindowExW, FindWindowW, GetAncestor, GetClassNameW, GetClientRect,
+    GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+    IsWindow, GA_PARENT,
     SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
     GWL_STYLE, HWND_BOTTOM, SM_CXSCREEN, SM_CYSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
     SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_NORMAL, SW_HIDE, SW_SHOW, SWP_NOACTIVATE,
@@ -20,13 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_VISIBLE,
 };
 
-const SPAWN_WORKERW: u32 = 0x0400 + 0x052C; // WM_USER + 0x052C
-
-#[derive(Default)]
-struct DesktopLayers {
-    worker: Option<HWND>,
-    defview: Option<HWND>,
-}
+const SPAWN_WORKERW: u32 = 0x052C; // literal magic message, NOT WM_USER + 0x052C
 
 #[derive(Serialize, Clone)]
 pub struct WallpaperStatus {
@@ -91,26 +86,29 @@ impl WallpaperControl {
         }
     }
 
-    /// Guardian: re-parent the wallpaper window if explorer recreated WorkerW.
-    /// Returns true when a repair was performed, false when everything is fine.
+    /// Guardian: keep the wallpaper parented to the *current* icon container
+    /// and pinned to the bottom of it. Explorer recreates SHELLDLL_DefView on
+    /// restart and on some cold boots; when that happens our window is either
+    /// orphaned or left as a sibling of the new DefView (which puts it on top
+    /// of the icons). Re-parent whenever the expected host is gone OR our
+    /// actual parent no longer matches it.
     pub fn guard(&self) -> bool {
         let mut state = self.state.lock().unwrap();
         let hwnd = HWND(state.hwnd as *mut std::ffi::c_void);
-        let worker = HWND(state.worker as *mut std::ffi::c_void);
         unsafe {
             if IsWindow(Some(hwnd)).0 == 0 {
                 return false;
             }
-            if IsWindow(Some(worker)).0 != 0 {
-                return false;
-            }
-            let Some(new_worker) = spawn_workerw() else {
+            // Re-resolve every tick: explorer may have recreated DefView.
+            let Some(new_host) = locate_desktop_layer() else {
                 return false;
             };
-            if new_worker == worker {
+            // Already parented to the current icon container — nothing to do.
+            if GetAncestor(hwnd, GA_PARENT).0 == new_host.0 {
                 return false;
             }
-            let _ = SetParent(hwnd, Some(new_worker));
+
+            let _ = SetParent(hwnd, Some(new_host));
             if let Some((wx, wy, ww, wh)) = expanded_bounds(hwnd) {
                 let _ = SetWindowPos(
                     hwnd,
@@ -126,52 +124,27 @@ impl WallpaperControl {
                 state.ww = ww;
                 state.wh = wh;
             }
-            state.worker = new_worker.0 as isize;
+            state.worker = new_host.0 as isize;
             state.repairs += 1;
             true
         }
     }
 }
 
-unsafe extern "system" fn enum_desktop(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    let layers = &mut *(lparam.0 as *mut DesktopLayers);
-
-    // FindWindowExW(parent, childAfter, ...) - first argument is the parent.
-    let defview = FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), None)
-        .ok()
-        .filter(|h| !h.0.is_null());
-
-    if let Some(defview) = defview {
-        // Windows 11: WorkerW is a child sibling of SHELLDLL_DefView.
-        let child_worker = FindWindowExW(Some(hwnd), None, w!("WorkerW"), None)
-            .ok()
-            .filter(|h| !h.0.is_null());
-        // Windows 10: explorer spawns a top-level WorkerW after the icon host.
-        let worker = child_worker.or_else(|| {
-            FindWindowExW(None, Some(hwnd), w!("WorkerW"), None)
-                .ok()
-                .filter(|h| !h.0.is_null())
-        });
-
-        if worker.is_some() {
-            layers.worker = worker;
-            layers.defview = Some(defview);
-            return BOOL(0);
-        }
+/// Locate the wallpaper host WorkerW.
+///
+/// Windows creates a dedicated WorkerW when Progman receives 0x052C. That
+/// WorkerW sits *below* SHELLDLL_DefView in Progman's child Z order and is the
+/// correct wallpaper host: the wallpaper becomes a child of it, so the desktop
+/// icons (inside DefView) stay on top, while the WebView still renders (unlike
+/// parenting into DefView itself, whose opaque background hides the WebView).
+unsafe fn locate_desktop_layer() -> Option<HWND> {
+    // Fast path: use the WorkerW explorer already created.
+    if let Some(worker) = find_workerw_host() {
+        return Some(worker);
     }
-    BOOL(1)
-}
 
-unsafe fn locate_workerw() -> Option<HWND> {
-    let mut layers = DesktopLayers::default();
-    let _ = EnumWindows(
-        Some(enum_desktop),
-        LPARAM(&mut layers as *mut DesktopLayers as isize),
-    );
-    layers.worker
-}
-
-unsafe fn spawn_workerw() -> Option<HWND> {
+    // Missing (e.g. cold boot or explorer restart): ask explorer to spawn it.
     let progman = FindWindowW(w!("Progman"), w!("Program Manager")).ok()?;
     let mut result: usize = 0;
     let _ = SendMessageTimeoutW(
@@ -183,7 +156,61 @@ unsafe fn spawn_workerw() -> Option<HWND> {
         1000,
         Some(&mut result),
     );
-    locate_workerw()
+    find_workerw_host()
+}
+
+/// Find the WorkerW that shares Progman's child list with SHELLDLL_DefView.
+/// It is created just after DefView and sits below it in Z order, making it
+/// the correct wallpaper host. Does not mutate desktop state.
+unsafe fn find_workerw_host() -> Option<HWND> {
+    let progman = FindWindowW(w!("Progman"), w!("Program Manager")).ok()?;
+    if let Ok(defview) = FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None) {
+        if !defview.0.is_null() {
+            // WorkerW created right after DefView (below it in Z order).
+            if let Ok(worker) = FindWindowExW(Some(progman), Some(defview), w!("WorkerW"), None) {
+                if !worker.0.is_null() {
+                    return Some(worker);
+                }
+            }
+            // Fall back to any Progman child WorkerW.
+            if let Ok(worker) = FindWindowExW(Some(progman), None, w!("WorkerW"), None) {
+                if !worker.0.is_null() {
+                    return Some(worker);
+                }
+            }
+        }
+    }
+
+    // Some builds parent DefView under a top-level WorkerW instead of Progman.
+    let mut found: Option<HWND> = None;
+    let _ = EnumWindows(
+        Some(find_workerw),
+        LPARAM(&mut found as *mut Option<HWND> as isize),
+    );
+    found
+}
+
+unsafe extern "system" fn find_workerw(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let found = &mut *(lparam.0 as *mut Option<HWND>);
+    if let Ok(defview) = FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), None) {
+        if !defview.0.is_null() {
+            // WorkerW that is a sibling of DefView under the same host.
+            if let Ok(worker) = FindWindowExW(Some(hwnd), Some(defview), w!("WorkerW"), None) {
+                if !worker.0.is_null() {
+                    *found = Some(worker);
+                    return BOOL(0);
+                }
+            }
+            // Or the top-level WorkerW following the DefView host.
+            if let Ok(worker) = FindWindowExW(None, Some(hwnd), w!("WorkerW"), None) {
+                if !worker.0.is_null() {
+                    *found = Some(worker);
+                    return BOOL(0);
+                }
+            }
+        }
+    }
+    BOOL(1)
 }
 
 /// Expand the window so its *client* area covers the virtual desktop exactly.
@@ -245,8 +272,18 @@ fn webview_hwnd(window: &WebviewWindow) -> Result<HWND, Box<dyn Error>> {
 pub fn attach_to_desktop(window: &WebviewWindow) -> Result<WallpaperControl, Box<dyn Error>> {
     unsafe {
         let hwnd = webview_hwnd(window)?;
-        let Some(worker) = spawn_workerw() else {
-            return Err("WorkerW wallpaper layer not found after 0x052C".into());
+        // On cold boot explorer may not have created SHELLDLL_DefView yet.
+        // Retry briefly instead of panicking and leaving no wallpaper at all.
+        let mut worker = None;
+        for _ in 0..30 {
+            worker = locate_desktop_layer();
+            if worker.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let Some(worker) = worker else {
+            return Err("no desktop wallpaper layer found (SHELLDLL_DefView)".into());
         };
 
         // Strip window chrome and taskbar presence.
@@ -270,7 +307,7 @@ pub fn attach_to_desktop(window: &WebviewWindow) -> Result<WallpaperControl, Box
         .map_err(|e| -> Box<dyn Error> { format!("SetWindowPos: {e}").into() })?;
 
         eprintln!(
-            "LiveINWall: attached hwnd={hwnd:?} to WorkerW={worker:?}; client covers {ww}x{wh} at {wx},{wy}"
+            "LiveINWall: attached hwnd={hwnd:?} into WorkerW={worker:?}; client covers {ww}x{wh} at {wx},{wy}"
         );
 
         let state = Arc::new(Mutex::new(WallpaperState {
