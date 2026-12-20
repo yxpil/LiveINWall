@@ -1,0 +1,61 @@
+{
+  "total": 72.48,
+  "segments": [
+    {
+      "name": "intro",
+      "text": "把任意网页，变成你的桌面壁纸。基于 Tauri 与 Rust 自研的动态壁纸引擎，一个控制台，管理你的全部壁纸。",
+      "start": 0.35,
+      "duration": 9.55,
+      "end": 9.9,
+      "file": "v2_voice_intro.mp3"
+    },
+    {
+      "name": "effect",
+      "text": "先看实际效果。壁纸动画在底层流畅运行，桌面图标浮在上方，点击、双击都正常，互不干扰。",
+      "start": 10.8,
+      "duration": 9.79,
+      "end": 20.59,
+      "file": "v2_voice_effect.mp3"
+    },
+    {
+      "name": "library",
+      "text": "控制台里可以搜索、平铺、预览、一键应用，还能直接粘贴网页地址。",
+      "start": 21.49,
+      "duration": 6.36,
+      "end": 27.85,
+      "file": "v2_voice_library.mp3"
+    },
+    {
+      "name": "settings",
+      "text": "设置页提供开机自启、加速方式和鼠标悬浮感知开关，按需切换，即时生效。",
+      "start": 28.75,
+      "duration": 7.68,
+      "end": 36.43,
+      "file": "v2_voice_settings.mp3"
+    },
+    {
+      "name": "status",
+      "text": "运行状态页实时显示壁纸进程、守护线程、图层修复次数，一切尽在掌握。",
+      "start": 37.33,
+      "duration": 7.22,
+      "end": 44.55,
+      "file": "v2_voice_status.mp3"
+    },
+    {
+      "name": "principle",
+      "text": "原理是向 Progman 发送 0x052C 消息，拆出 WorkerW 壁纸层，把窗口挂进去。守护线程盯住图层，资源管理器重启也能自动修复。全屏应用自动避让，鼠标视差让画面随指尖流动。",
+      "start": 45.45,
+      "duration": 17.18,
+      "end": 62.63,
+      "file": "v2_voice_principle.mp3"
+    },
+    {
+      "name": "ending",
+      "text": "想复刻一个？把需求交给 AI，配上一段创建提示词，从零到桌面壁纸，只需要一句话。",
+      "start": 63.53,
+      "duration": 7.8,
+      "end": 71.33,
+      "file": "v2_voice_ending.mp3"
+    }
+  ]
+}

@@ -17,8 +17,17 @@ stdout.txt
 
 # Video rendering intermediates (regenerable from scripts)
 promo/frames/
+promo/v2_frames/
+promo/bgq_*/
 promo/voice_*.mp3
 promo/voice_mixed.wav
+promo/voice_miao_*.wav
+promo/old_mix.wav
+promo/v2_voice_raw.wav
+promo/v2_voice_miao.wav
+promo/v2_voice_miao_norm.wav
+promo/v2_voice_with_bg.wav
+promo/v2_voice_bg.wav
 promo/*.ttc
 
 # OS junk
